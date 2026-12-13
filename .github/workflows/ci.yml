@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Build and install
-        run: python -m pip install -v ".[test]"
+        run: python -m pip install -v ".[test,geo]"
       # Plain `pytest` (not `python -m pytest`) so the repo root is not put on
       # sys.path; the tests then import the installed package, not ./cfsrouting.
       - name: Run tests

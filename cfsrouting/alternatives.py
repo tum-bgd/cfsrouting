@@ -1,0 +1,106 @@
+"""Alternative routes in distinct homotopy classes via the penalty method."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import List, Optional
+
+import numpy as np
+
+from ._core import Grid
+from .homotopy import HomotopyLibrary
+
+
+@dataclass
+class Alternative:
+    path: np.ndarray       # (n, 2) cells (row, col)
+    cost: float            # cost under the unpenalised weights
+    stretch: float         # cost / cost of the shortest path
+    iteration: int         # penalty round in which the class was found
+
+
+@dataclass
+class AlternativesResult:
+    alternatives: List[Alternative]
+    iterations: int
+    usage: np.ndarray = field(repr=False)  # mean edge weight after all rounds (bottleneck map)
+
+
+def penalty_alternatives(
+    grid: Grid,
+    mask: np.ndarray,
+    start,
+    end,
+    factor: float = 1.5,
+    max_iter: int = 500,
+    max_classes: Optional[int] = None,
+    patience: Optional[int] = 100,
+    max_stretch: Optional[float] = None,
+    symmetric: bool = False,
+    walkable: int = 0,
+) -> AlternativesResult:
+    """Find routes in distinct homotopy classes between start and end.
+
+    Repeatedly computes the shortest path and multiplies the weights of its
+    edges by ``factor``. A path is kept when it is not homotopic to any path
+    kept before. Stops after ``max_iter`` rounds, after ``max_classes``
+    classes, or after ``patience`` rounds without a new class.
+
+    ``mask`` is the obstacle raster for the homotopy test (cells equal to
+    ``walkable`` are free); for cost rasters use ``homotopy.mask_from_cost``.
+    The grid's penalties are reset when the function returns. Alternatives
+    whose stretch exceeds ``max_stretch`` are dropped. Results are sorted by
+    cost.
+    """
+    if factor <= 1.0:
+        raise ValueError("factor must be > 1")
+    grid.reset_weights()
+    library = HomotopyLibrary(mask, walkable)
+    found_at: List[int] = []
+    since_new = 0
+    it = 0
+    for it in range(1, max_iter + 1):
+        path = grid.shortest_path(start, end)
+        if len(path) == 0:
+            break
+        if library.add(path):
+            found_at.append(it)
+            since_new = 0
+            if max_classes is not None and len(library) >= max_classes:
+                break
+        else:
+            since_new += 1
+            if patience is not None and since_new >= patience:
+                break
+        grid.penalise(path, factor, symmetric)
+
+    usage = grid.mean_weights()
+    grid.reset_weights()
+
+    costs = [grid.path_cost(p) for p in library]
+    best = min(costs) if costs else np.inf
+    alternatives = [
+        Alternative(path=p, cost=c, stretch=(c / best if best > 0 else 1.0), iteration=i)
+        for p, c, i in zip(library, costs, found_at)
+    ]
+    if max_stretch is not None:
+        alternatives = [a for a in alternatives if a.stretch <= max_stretch]
+    alternatives.sort(key=lambda a: a.cost)
+    return AlternativesResult(alternatives=alternatives, iterations=it, usage=usage)
+
+
+def bottleneck_map(grid: Grid, start, end, iterations: int = 200, factor: float = 1.5,
+                   symmetric: bool = True) -> np.ndarray:
+    """Mean edge weight per cell after ``iterations`` penalty rounds.
+
+    High values mark cells that many alternative routes must pass, such as
+    doors, passes or straits. The grid's penalties are reset afterwards.
+    """
+    grid.reset_weights()
+    for _ in range(iterations):
+        path = grid.shortest_path(start, end)
+        if len(path) == 0:
+            break
+        grid.penalise(path, factor, symmetric)
+    usage = grid.mean_weights()
+    grid.reset_weights()
+    return usage
