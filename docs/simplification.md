@@ -83,27 +83,22 @@ for ax in list(axes.flat)[n:]:
 
 ## Step 3: bottleneck map
 
-The mean edge weight after many penalty rounds is high where many routes must pass. Start and end cells are always on every route, so they dominate the raw values; the colour scale is clipped at the 99th percentile to show the corridors.
+`homotopy_bottleneck` samples start-goal pairs, finds up to k homotopy-distinct routes per pair, ignores cells near each pair's endpoints, and averages the fraction of routes through each cell (`score`). The same with shortest paths only is the null model (`baseline`). `ratio = score / baseline` is about 1 where alternatives cannot avoid a cell and about 1/k where they spread out.
 
 
 ```python
-usage = cfs.bottleneck_map(grid, start, end, iterations=300, factor=1.5)
-show = np.log(np.where(usage > 0, usage, np.nan))
-plt.figure(figsize=(6, 5))
-plt.imshow(show, cmap='magma', vmax=np.nanpercentile(show, 99))
-plt.colorbar(label='log mean edge weight (clipped)')
-plt.title('bottleneck map')
+bn = cfs.homotopy_bottleneck(grid, m, n_pairs=60, k=4, radius=3, seed=0)
+fig, ax = plt.subplots(1, 3, figsize=(15, 4))
+for a, img, title in [(ax[0], bn.baseline, 'baseline b_1 (shortest paths)'),
+                      (ax[1], bn.score, 'score b_k (k=4 alternatives)'),
+                      (ax[2], np.where(bn.baseline > 2 / 60, bn.ratio, np.nan), 'ratio b_k / b_1')]:
+    im = a.imshow(np.where(m == 1, np.nan, img), cmap='magma')
+    a.set_title(title)
+    fig.colorbar(im, ax=a, shrink=0.8)
 ```
 
 
-
-
-    Text(0.5, 1.0, 'bottleneck map')
-
-
-
-
     
-![png](simplification_files/simplification_8_1.png)
+![png](simplification_files/simplification_8_0.png)
     
 
