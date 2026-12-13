@@ -271,7 +271,7 @@ void py_getweights(int handle, py::array_t<double> pyo_image)
 }
 
 
-PYBIND11_MODULE(cfsrouting, m)
+PYBIND11_MODULE(_core, m)
 {
     m.doc() = "Cellular free space routing on raster maps";
 

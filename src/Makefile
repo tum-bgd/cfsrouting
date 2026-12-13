@@ -1,2 +1,3 @@
+.PHONY: all
 all:
-	$(MAKE) -C ..
+	$(MAKE) -C .. develop

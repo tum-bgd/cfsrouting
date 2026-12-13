@@ -7,21 +7,27 @@ This python package intends to provide certain functionalitites for constrained 
 - [Some Background (under construction)](docs/docs.md)
 - [Alternative Path Examples with Simplification](docs/simplification.md)
 
-# Build
-Building is easy:
+# Install
+
+Binary wheels are built by CI (see the *Wheels* workflow). To build from source you need a
+C++17 compiler and the Boost Graph headers (`apt install libboost-graph-dev`, `brew install boost`,
+or set `BOOST_ROOT`):
 
 ```
-sudo make
+pip install .            # regular install
+pip install -e ".[test]" # development install (same as `make`)
+pytest                   # run the tests (same as `make test`)
 ```
 
-... but you need to have Python, pip, and boost headers installed.
+The Python API is unchanged: `import cfsrouting as cfs`, then `cfs.graphFromBitmap(...)`,
+`cfs.dijkstra(...)`, `cfs.getpath(...)` and so on.
 
 # Play with it
-After building and installing (at least a develop version), you can spill up a jupyter notebook
+Install the notebook extras and start Jupyter:
 ```
+pip install -e ".[notebooks]"
 jupyter notebook
 ```
-and start playing around.
 
 # Example (see Simplification.ipynb)
 

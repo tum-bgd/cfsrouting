@@ -1,31 +1,28 @@
+"""Build configuration for the C++ extension. Package metadata lives in pyproject.toml."""
+import os
 from glob import glob
+
+from pybind11.setup_helpers import Pybind11Extension, build_ext
 from setuptools import setup
-import pybind11
-from pybind11.setup_helpers import Pybind11Extension
+
+# Boost Graph is header-only. Set BOOST_ROOT (or BOOST_INCLUDEDIR) if the
+# headers are not on the default include path, e.g. on macOS with Homebrew.
+include_dirs = []
+for var in ("BOOST_INCLUDEDIR", "BOOST_ROOT"):
+    if os.environ.get(var):
+        root = os.environ[var]
+        include_dirs.append(os.path.join(root, "include") if var == "BOOST_ROOT" else root)
+for prefix in ("/opt/homebrew/include", "/usr/local/include"):
+    if os.path.isdir(os.path.join(prefix, "boost")):
+        include_dirs.append(prefix)
 
 ext_modules = [
     Pybind11Extension(
-        "cfsrouting",
-        sorted(glob("src/*.cpp")),  # Sort source files for reproducibility
-        #extra_link_args=["-lxapian"],
+        "cfsrouting._core",
+        sorted(glob("src/*.cpp")),
+        include_dirs=include_dirs,
+        cxx_std=17,
     ),
 ]
 
-setup(
-    name='cfsrouting',
-    version='0.1',
-    author='Martin Werner',
-    author_email='martin.werner@tum.de',
-    description='Follows',
-    long_description='',
-    # add extension module
-    ext_modules=ext_modules,
-    # add custom build_ext command
-    #cmdclass=dict(build_ext=CMakeBuild),
-    #zip_safe=False,
-)
-
-#setup(
-#    ...,
-#    ext_modules=ext_modules
-#)
+setup(ext_modules=ext_modules, cmdclass={"build_ext": build_ext})
