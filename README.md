@@ -9,9 +9,8 @@ This python package intends to provide certain functionalitites for constrained 
 
 # Install
 
-Binary wheels are built by CI (see the *Wheels* workflow). To build from source you need a
-C++17 compiler and the Boost Graph headers (`apt install libboost-graph-dev`, `brew install boost`,
-or set `BOOST_ROOT`):
+Binary wheels are built by CI (see the *Wheels* workflow). Building from source only needs a
+C++17 compiler; there are no other native dependencies:
 
 ```
 pip install .            # regular install

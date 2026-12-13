@@ -38,8 +38,3 @@ skip = "*-musllinux_* *_i686 *-win32"
 test-requires = "pytest"
 test-command = "pytest {project}/tests"
 
-[tool.cibuildwheel.linux]
-before-all = "yum install -y boost-devel || dnf install -y boost-devel"
-
-[tool.cibuildwheel.macos]
-before-all = "brew install boost"
