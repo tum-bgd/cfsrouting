@@ -2,3 +2,6 @@ build
 *.egg-info
 cfsrouting.cpython-37m-x86_64-linux-gnu.so
 .ipynb_checkpoints
+cfsrouting*.so
+__pycache__
+.pytest_cache
