@@ -1,14 +1,14 @@
 # Cellular Free Space Routing Package
-This python package intends to provide certain functionalitites for constrained free space routing in a simple, clean and efficient implementation. 
+This Python package provides constrained free space routing in a simple, clean and efficient implementation. For installation and the API, see the [user guide](guide.md).
 
-You can compute alternative paths up to homotopy (relaxed to a much simpler relation which under some constraints equals homotopy) in 2D indoor maps.
+You can compute alternative paths up to homotopy (relaxed to a simpler relation that equals homotopy for non-crossing paths) on 2D raster maps, indoors and outdoors.
 
 # Background
-Constrained Free Space in computational geometry is usually organized as a graph of obstacles, but for navigation purposes beyond pure geometry, this is not a good ideal as many properties of relevance (speed, surface parameters, etc.) for the navigation space itself. Therefore, since quite some time we follow a data model in which a bitmap (occupied vs. non-occupied) is being used to represent constrained 2D space.
+Constrained Free Space in computational geometry is usually organized as a graph of obstacles, but for navigation purposes beyond pure geometry, this is not a good idea, as many relevant properties (speed, surface parameters, etc.) belong to the navigation space itself. Therefore, for quite some time we have followed a data model in which a bitmap (occupied vs. non-occupied) is being used to represent constrained 2D space.
 
 For higher-dimensional space, we could use voxels, but we feel that this is easily becoming inefficient, therefore, we take larger navigation mesh elements of arbitrary compact shape (maybe 3D boxes represented with two corner coordinates) and interconnect these navigation cells.
 
-For this package, however, our cells are the pixels of a raster and the interconnection is given by an eight neighbor system in which each pixel is connected to all eight adjacent pixels for navigation purposes unless they represent non-walkable occupied space.
+For this package, however, our cells are the pixels of a raster and the interconnection is given by an eight-neighbour (or four-neighbour) system in which each pixel is connected to its adjacent pixels unless they represent non-walkable occupied space.
 
 This package is a C++ extension to Python with a small Python layer on top:
 
@@ -73,10 +73,10 @@ A simple algorithm to find alternative paths is to iteratively compute shortest 
 
 Other algorithms to find alternative paths do exist, but are not part of this collection for now.
 
-The penalty algorithm modifies the weightmap and the modified weightmap is an interesting asset in itself as it will have a very high weight for edges crossing narrow passages. This can be exported as a bitmap again using the mean (or max) of all out-edges of each vertex.
+The penalty algorithm modifies the weightmap and the modified weightmap is an interesting asset in itself as it will have a very high weight for edges crossing narrow passages. This is exported as a raster using the mean of all out-edges of each vertex (`Grid.mean_weights`, `bottleneck_map`). Start and end cells lie on every route and dominate the raw values.
 
 ## Approximate Homotopy Predicate
-We compute whether two non-selfintersecting shortest paths are homotopic approximately by checking whether the scanline-filled polygon spanned by them is empty. Note that even for 3D alternative paths, a different definition would have to be used.
+We compute whether two shortest paths are homotopic approximately by checking whether the scanline-filled polygon spanned by them is empty (`same_homotopy`). This is exact for paths that do not cross each other (see the counter-example above). For 3D alternative paths, a different definition would have to be used.
 
 ## Approximate Shortest Homotopic Path
 

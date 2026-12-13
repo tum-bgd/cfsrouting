@@ -25,8 +25,11 @@ struct SearchResult
     bool reached(index_t v) const { return v == source || pred[v] != NO_PRED; }
 };
 
-// Lower bound on the cost of reaching (r1,c1) from (r0,c0): octile (8) or
-// Manhattan (4) distance times the cheapest cell cost and edge multiplier.
+// Lower bound on the cost from v to t: octile (8-neighbourhood) or Manhattan
+// (4-neighbourhood) step distance times the cheapest cell cost and the
+// smallest edge multiplier (capped at 1). Every edge costs at least
+// step_length * min_cost * min_multiplier, so the heuristic is consistent and
+// A* returns optimal paths, also after penalties below 1.
 inline double heuristic(const GridGraph &g, index_t v, index_t t)
 {
     const double dr = std::abs(static_cast<double>(g.row(v) - g.row(t)));

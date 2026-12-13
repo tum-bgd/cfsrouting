@@ -14,7 +14,12 @@ from .alternatives import Alternative, AlternativesResult, bottleneck_map, penal
 from .homotopy import HomotopyLibrary, mask_from_cost, same_homotopy
 from .simplify import douglas_peucker, path_length, string_pull
 
-__version__ = "0.2.0"
+try:
+    from importlib.metadata import PackageNotFoundError, version
+
+    __version__ = version("cfsrouting")
+except PackageNotFoundError:  # running from a source tree without installing
+    __version__ = "0+unknown"
 
 __all__ = [
     "Alternative",

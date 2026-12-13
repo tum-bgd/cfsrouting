@@ -202,15 +202,31 @@ Create with ``Grid.from_mask(mask, walkable=0)`` for a binary/label raster or
 ``Grid.from_cost(cost)`` for a float cost raster (inf, NaN or <= 0 = blocked).
 The weight of a move is ``step_length * (cost_u + cost_v) / 2 * multiplier``,
 where step_length is 1 or sqrt(2) and multiplier is changed by ``penalise``.
-Cells are ``(row, col)``.)doc")
+Cells are ``(row, col)``. A Grid is not thread-safe: searches release the GIL,
+so do not call ``penalise`` or ``reset_weights`` on the same Grid from another
+thread while a search runs. Use one Grid per thread.)doc")
+        .def("__repr__", [](const Grid &G) {
+            return "<cfsrouting.Grid shape=(" + std::to_string(G.g.rows()) + ", " + std::to_string(G.g.cols()) +
+                   ") neighbourhood=" + std::to_string(G.g.neighbourhood()) +
+                   " corner_cutting=" + (G.g.corner_cutting() ? "True" : "False") + ">";
+        })
         .def_static("from_mask", &grid_from_mask, py::arg("mask"), py::arg("walkable") = 0,
-                    py::arg("neighbourhood") = 8, py::arg("corner_cutting") = false)
+                    py::arg("neighbourhood") = 8, py::arg("corner_cutting") = false,
+                    "Grid from a 2D label raster: cells equal to `walkable` are free (cost 1), all others "
+                    "blocked. neighbourhood is 4 or 8; corner_cutting allows diagonal moves between two "
+                    "blocked cells that touch at a corner.")
         .def_static("from_cost", &grid_from_cost, py::arg("cost"), py::arg("neighbourhood") = 8,
-                    py::arg("corner_cutting") = false)
-        .def_property_readonly("shape", [](const Grid &G) { return py::make_tuple(G.g.rows(), G.g.cols()); })
-        .def_property_readonly("neighbourhood", [](const Grid &G) { return G.g.neighbourhood(); })
-        .def_property_readonly("corner_cutting", [](const Grid &G) { return G.g.corner_cutting(); })
-        .def("passable", [](const Grid &G, Cell p) { return G.g.passable(p.first, p.second); }, py::arg("cell"))
+                    py::arg("corner_cutting") = false,
+                    "Grid from a 2D float cost raster. Cells with inf, NaN or cost <= 0 are blocked. A move "
+                    "costs step_length * (cost_u + cost_v) / 2.")
+        .def_property_readonly("shape", [](const Grid &G) { return py::make_tuple(G.g.rows(), G.g.cols()); },
+                               "(rows, cols) of the raster.")
+        .def_property_readonly("neighbourhood", [](const Grid &G) { return G.g.neighbourhood(); },
+                               "4 or 8.")
+        .def_property_readonly("corner_cutting", [](const Grid &G) { return G.g.corner_cutting(); },
+                               "Whether diagonal moves may pass between corner-touching blocked cells.")
+        .def("passable", [](const Grid &G, Cell p) { return G.g.passable(p.first, p.second); }, py::arg("cell"),
+             "True if the (row, col) cell is inside the raster and not blocked.")
         .def(
             "shortest_path",
             [](Grid &G, Cell s, Cell t, bool astar) {
@@ -274,11 +290,22 @@ Cells are ``(row, col)``.)doc")
           "True if every cell inside the polygon equals `allowed` (approximate homotopy test).");
 
     // Legacy handle-based API, kept for existing notebooks.
+    // The handle registry is global and not thread-safe.
     m.def("graphFromBitmap", &legacy_graph_from_bitmap, py::arg("image"), py::arg("walkable") = 0,
-          py::arg("corner_cutting") = false);
-    m.def("dijkstra", &legacy_dijkstra, py::arg("handle"), py::arg("start"));
+          py::arg("corner_cutting") = false,
+          "Legacy: build an 8-neighbour grid from a mask and return an integer handle. "
+          "Prefer Grid.from_mask.");
+    m.def("dijkstra", &legacy_dijkstra, py::arg("handle"), py::arg("start"),
+          "Legacy: one-to-all Dijkstra from start = (row, col); the tree is kept for getpath. "
+          "Prefer Grid.shortest_path_tree.");
     m.def("getpath", &legacy_getpath, py::arg("handle"), py::arg("end"), py::arg("penalty") = 1.0,
-          py::arg("symmetric") = false);
-    m.def("getweights", &legacy_getweights, py::arg("handle"), py::arg("weights").noconvert());
+          py::arg("symmetric") = false,
+          "Legacy: path from the last dijkstra start to end as a flat uint32 array "
+          "(row, col, row, col, ...); empty if unreachable. If penalty != 1 the edges of the path are "
+          "multiplied by penalty (with symmetric=True also the reverse edges). The tree is not "
+          "recomputed, so call dijkstra again before the next getpath.");
+    m.def("getweights", &legacy_getweights, py::arg("handle"), py::arg("weights").noconvert(),
+          "Legacy: write the mean outgoing edge weight of every cell into `weights` (float64 array "
+          "of the raster's shape). Prefer Grid.mean_weights.");
     m.def("freeGraph", &legacy_free, py::arg("handle"), "Release the memory of a handle's graph.");
 }
