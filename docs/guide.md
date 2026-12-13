@@ -188,5 +188,7 @@ These functions are kept so that older scripts run unchanged. New code should us
   - `cfsrouting/*.py`: Python layer.
   - `tests/`: pytest suite.
 - CI (`.github/workflows/`) runs the tests on Linux, macOS and Windows, executes the notebooks,
-  and builds wheels. Tag `v*` to build the full set of wheels.
+  and builds wheels. Tag `v*` to build the full set of wheels. Linux wheels are built in
+  `manylinux_2_28` containers (modern GCC). `ci/check_gcc.sh` stops the build if GCC is older
+  than 10, and `PIP_ONLY_BINARY=numpy` stops pip from compiling NumPy from source.
 - `tests/test_docs.py` checks that every public function appears in this guide.
