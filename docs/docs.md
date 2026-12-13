@@ -10,17 +10,44 @@ For higher-dimensional space, we could use voxels, but we feel that this is easi
 
 For this package, however, our cells are the pixels of a raster and the interconnection is given by an eight neighbor system in which each pixel is connected to all eight adjacent pixels for navigation purposes unless they represent non-walkable occupied space.
 
-This package is given as a C++ extension to Python in which we have the following functionalities that one can easily extend to special use-cases or different cellular systems:
+This package is a C++ extension to Python with a small Python layer on top:
 
-- Given a raster (that is uint8 numpy array), derive the relevant graph
-- Given two points, compute the shortest path between both of them using Dijkstra, A*, or ALT (if landmarks are available) 
-- Given a set of points and a threshold, compute landmarks at each of the points
-- Given two trajectories, compute whether they are homotopic by estimating whether the (oriented) polygon spanned by them is empty
-- Given two points, run the Penalty algorithm for a certain number of times possibly identifying more than one homotopy group and represent each with a simplified version (constrained DP with epsilon not changing the HG)
+- Given a raster (a uint8 mask or a float cost raster), build an implicit grid graph (`Grid.from_mask`, `Grid.from_cost`)
+- Given two cells, compute the shortest path with A* or a one-to-all Dijkstra tree (`Grid.shortest_path`, `Grid.shortest_path_tree`)
+- Given two paths, decide whether they are homotopic by testing whether the polygon spanned by them is empty (`same_homotopy`)
+- Given two cells, run the penalty algorithm to collect one route per homotopy class (`penalty_alternatives`) and a bottleneck map (`bottleneck_map`)
+- Simplify a route within its homotopy class (`string_pull`, `douglas_peucker` with a mask)
+- Work in world coordinates on GeoTIFFs (`cfsrouting.geo.GeoGrid`)
+
+Landmark-based search (ALT) is not implemented.
 
 # Usage example
 
+```python
+import numpy as np
+import cfsrouting as cfs
+
+m = np.zeros((100, 130), np.uint8)
+m[30:50, 30:50] = 1
+m[70:90, 90:110] = 1
+grid = cfs.Grid.from_mask(m)
+res = cfs.penalty_alternatives(grid, m, (5, 5), (95, 125), factor=2.0)
+routes = [cfs.string_pull(m, a.path) for a in res.alternatives]
+```
+
+See [the simplification notebook](simplification.md) for the full example with figures.
+
 # A Counter-Example as a Warning
+
+The emptiness test fills the loop formed by the two paths with the even-odd rule. It therefore
+decides whether the loop winds around every obstacle an **even** number of times (homology
+mod 2), not whether the winding numbers are zero. For two paths that do not cross, the loop is
+simple and the two notions agree: on 8 random maps, every simple loop is classified exactly
+like the winding-number test (`tests/test_homotopy_validation.py`). A loop that winds twice
+around an obstacle, which needs self-crossing paths, is reported as empty although the paths
+are not homotopic (`test_counterexample_even_winding_is_not_detected`). Like any homology
+test, it also cannot separate loops that are homologous but not homotopic around several
+obstacles.
 
 # Implementation Details
 ## Graph Representation
@@ -39,7 +66,7 @@ admissible. `Grid.shortest_path_tree(start)` runs a one-to-all Dijkstra, returns
 and caches the tree for `Grid.path_to(end)`. Paths are returned as (n, 2) arrays of (row, col).
 
 ## Douglas Peucker
-As we need Douglas Peucker to remove the oscillating behavior in a post-processing step, we export it as well. DP can be run with a map in which case we simplify within the homotopy group or without a map in which unconstrained simplification is performed.
+As we need Douglas Peucker to remove the oscillating behavior in a post-processing step, we export it as well (`cfsrouting.douglas_peucker`). DP can be run with a mask, in which case we simplify within the homotopy class and never cross an obstacle, or without one, in which case unconstrained simplification is performed.
 
 ## Penalty Algorithm
 A simple algorithm to find alternative paths is to iteratively compute shortest paths and penalize the shortest path (maybe extend each edge by multiplying with 1.1). This leads to "shortest" paths sweeping across the plane preferring non-penalized edges finally jumping into new homotopy groups. However, the downside is that the amount of penalty is high near the search start which we remedy with homotopy-constrained Douglas Peucker.
@@ -53,4 +80,4 @@ We compute whether two non-selfintersecting shortest paths are homotopic approxi
 
 ## Approximate Shortest Homotopic Path
 
-We also provide a randomized algorithm for simplification within the same homotopy class essentially by pruning random triangles if they are empty. This is not very fast (exact algorithms for shortest path in homotopy exist and are not very complicated, yet expect a triangulated space representation), but sufficient to give a good guess on the distance to be traveled.
+`string_pull` greedily replaces sub-paths by straight segments as long as the segment touches no blocked cell and the region between segment and sub-path is empty. `random_prune` is the original randomized variant, pruning random triangles if they are empty. Neither is exact (exact algorithms for shortest paths in a homotopy class exist, but expect a triangulated space representation), but both give a good estimate of the distance to be traveled.

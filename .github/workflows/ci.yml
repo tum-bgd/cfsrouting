@@ -26,5 +26,22 @@ jobs:
       # sys.path; the tests then import the installed package, not ./cfsrouting.
       - name: Run tests
         run: pytest -v
-      - name: Run smoke script
-        run: python tests/test.py
+
+  notebooks:
+    name: Execute notebooks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Editable install: the kernel starts in the repo root, where ./cfsrouting
+      # would otherwise shadow a regular install that has the compiled _core.
+      - name: Install
+        run: python -m pip install -e ".[notebooks]" nbconvert ipykernel
+      - name: Execute notebooks
+        run: |
+          mkdir -p /tmp/nb
+          for nb in Demo_and_Testing.ipynb Simplification.ipynb; do
+            jupyter nbconvert --to notebook --execute "$nb" --output-dir /tmp/nb
+          done

@@ -59,14 +59,9 @@ jupyter notebook
 
 # Example (see Simplification.ipynb)
 
-[Simplification Example](docs/simplification.md)
+[Alternative routes and simplification](docs/simplification.md): seven ways of crossing a hall with
+three obstacles (red: penalty-method routes, blue: string-pulled within the same homotopy class),
+and the bottleneck map.
 
-Eight different ways of crossing this hall with obstacles.
-
-![](docs/output_5_0.png)
-![](docs/output_5_1.png)
-![](docs/output_5_2.png)
-![](docs/output_5_3.png)
-![](docs/output_5_4.png)
-![](docs/output_5_6.png)
-![](docs/output_5_8.png)
+![](docs/simplification_files/simplification_6_0.png)
+![](docs/simplification_files/simplification_8_1.png)
