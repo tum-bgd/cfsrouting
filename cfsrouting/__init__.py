@@ -3,8 +3,17 @@
 The compiled core lives in ``cfsrouting._core``; its functions are re-exported
 here so that ``import cfsrouting as cfs; cfs.graphFromBitmap(...)`` keeps working.
 """
-from ._core import dijkstra, empty, fill, getpath, getweights, graphFromBitmap
+from ._core import Grid, dijkstra, empty, fill, freeGraph, getpath, getweights, graphFromBitmap
 
 __version__ = "0.2.0"
 
-__all__ = ["dijkstra", "empty", "fill", "getpath", "getweights", "graphFromBitmap"]
+__all__ = [
+    "Grid",
+    "dijkstra",
+    "empty",
+    "fill",
+    "freeGraph",
+    "getpath",
+    "getweights",
+    "graphFromBitmap",
+]

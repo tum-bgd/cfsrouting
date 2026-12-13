@@ -2,7 +2,7 @@ name: Wheels
 
 # Builds binary wheels so users do not need a compiler or Boost.
 # Linux x86_64 is built on every pull request as a check; the full set
-# (Linux, macOS) is built on tags and on manual runs.
+# (Linux, macOS, Windows) is built on tags and on manual runs.
 on:
   pull_request:
   push:
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest", "windows-latest"]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Build one wheel (pull request check)

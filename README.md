@@ -9,9 +9,8 @@ This python package intends to provide certain functionalitites for constrained 
 
 # Install
 
-Binary wheels are built by CI (see the *Wheels* workflow). To build from source you need a
-C++17 compiler and the Boost Graph headers (`apt install libboost-graph-dev`, `brew install boost`,
-or set `BOOST_ROOT`):
+Binary wheels are built by CI (see the *Wheels* workflow). Building from source only needs a
+C++17 compiler; there are no other native dependencies:
 
 ```
 pip install .            # regular install
@@ -19,8 +18,24 @@ pip install -e ".[test]" # development install (same as `make`)
 pytest                   # run the tests (same as `make test`)
 ```
 
-The Python API is unchanged: `import cfsrouting as cfs`, then `cfs.graphFromBitmap(...)`,
-`cfs.dijkstra(...)`, `cfs.getpath(...)` and so on.
+# Quick start
+
+```python
+import numpy as np
+import cfsrouting as cfs
+
+mask = np.zeros((100, 150), np.uint8)
+mask[30:50, 30:80] = 1                       # obstacle (anything != walkable)
+grid = cfs.Grid.from_mask(mask, walkable=0)  # or cfs.Grid.from_cost(float_cost_raster)
+
+path = grid.shortest_path((5, 5), (95, 145))  # A*, (n, 2) array of (row, col)
+grid.penalise(path, 1.5)                      # penalty method for alternatives
+alternative = grid.shortest_path((5, 5), (95, 145))
+bottlenecks = grid.mean_weights()             # raster, high where penalties pile up
+```
+
+The original handle-based functions (`graphFromBitmap`, `dijkstra`, `getpath`, `getweights`)
+still work, so the notebooks run unchanged.
 
 # Play with it
 Install the notebook extras and start Jupyter:

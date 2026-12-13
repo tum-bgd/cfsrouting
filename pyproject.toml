@@ -40,9 +40,3 @@ test-command = "pytest {project}/tests"
 # manylinux_2_28 so current NumPy wheels install in the wheel test step
 manylinux-x86_64-image = "manylinux_2_28"
 manylinux-aarch64-image = "manylinux_2_28"
-
-[tool.cibuildwheel.linux]
-before-all = "dnf install -y boost-devel || yum install -y boost-devel"
-
-[tool.cibuildwheel.macos]
-before-all = "brew install boost"
