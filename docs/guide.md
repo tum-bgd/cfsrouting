@@ -1,0 +1,192 @@
+# cfsrouting user guide
+
+`cfsrouting` computes routes through free space represented as a raster: shortest paths,
+alternative routes that pass obstacles on different sides (distinct homotopy classes), routes
+simplified within their class, and bottleneck maps. The core is C++ (pybind11), and the rest is
+Python. Background and implementation notes are in [docs.md](docs.md). A worked example with
+figures is in [simplification.md](simplification.md).
+
+## Install
+
+```
+pip install .                 # needs a C++17 compiler, nothing else
+pip install ".[geo]"          # + rasterio, shapely for GeoTIFF / vector I/O
+pip install -e ".[test]"      # development install; run `pytest`
+```
+
+## Conventions
+
+- **Cells** are `(row, col)` pairs. Paths are `(n, 2)` integer arrays of cells. To plot a path
+  over `imshow(raster)`, use `plot(path[:, 1], path[:, 0])`.
+- **Masks** are 2D `uint8` rasters. Cells equal to `walkable` (default 0) are free, and all
+  others are blocked. Helper rasters such as `HomotopyLibrary`'s use 0 = free, 1 = blocked.
+- **Cost rasters** are 2D float rasters. `inf`, `NaN` and values `<= 0` are blocked.
+- **Edge weights.** A move from cell u to a neighbour v costs
+  `step_length * (cost_u + cost_v) / 2 * multiplier`. The step length is 1 for orthogonal moves
+  and √2 for diagonal ones. The multiplier starts at 1 and is changed by `penalise`. Masks use
+  cost 1.
+- **Neighbourhood** is 8 (default) or 4. Diagonal moves between two blocked cells that touch at a
+  corner are forbidden unless `corner_cutting=True`.
+
+## Workflows
+
+### Shortest path
+
+```python
+import numpy as np
+import cfsrouting as cfs
+
+mask = np.zeros((100, 150), np.uint8)
+mask[30:50, 30:80] = 1
+grid = cfs.Grid.from_mask(mask)                 # or cfs.Grid.from_cost(cost)
+path = grid.shortest_path((5, 5), (95, 145))    # A*; (0, 2) array if unreachable
+cost = grid.path_cost(path)
+dist = grid.shortest_path_tree((5, 5))          # Dijkstra distance raster (inf = unreachable)
+other = grid.path_to((60, 10))                  # path from the same tree
+```
+
+### Alternative routes, one per homotopy class
+
+```python
+res = cfs.penalty_alternatives(grid, mask, (5, 5), (95, 145),
+                               factor=1.5,       # edge penalty per round (> 1)
+                               max_iter=500,     # hard limit on rounds
+                               patience=100,     # stop after this many rounds without a new class
+                               max_classes=None, # stop after this many classes
+                               max_stretch=1.5)  # drop routes > 1.5 x the shortest
+for alt in res.alternatives:                     # sorted by cost
+    alt.path, alt.cost, alt.stretch, alt.iteration
+res.usage                                        # mean edge weight after all rounds
+```
+
+For a cost raster, pass `cfs.mask_from_cost(cost)` as the mask. The grid's penalties are reset
+when the function returns.
+
+### Homotopy test
+
+```python
+cfs.same_homotopy(mask, path_a, path_b)          # paths must share start and end
+lib = cfs.HomotopyLibrary(mask)
+lib.add(path)                                    # True if it opened a new class
+lib.classify(path)                               # index of its class, or None
+```
+
+The test fills the polygon `path_a + reversed(path_b)` and checks that it contains no blocked
+cell. It is exact when the two paths do not cross each other. In general, it decides whether the
+loop winds around every obstacle an even number of times (see [docs.md](docs.md#a-counter-example-as-a-warning)).
+
+### Simplification within the homotopy class
+
+```python
+poly = cfs.string_pull(mask, path)               # greedy: farthest valid shortcut from each vertex
+poly = cfs.douglas_peucker(path, 2.0, mask=mask) # DP; with a mask it never leaves the class
+cfs.path_length(poly)                            # Euclidean length in cells
+from cfsrouting.simplify import random_prune     # randomised variant from the original notebook
+```
+
+A shortcut is accepted only if the straight segment touches no blocked cell and the region between
+segment and original sub-path is empty. The results are polylines, which are subsets of the path's
+vertices, not cell sequences.
+
+### Bottleneck map
+
+```python
+usage = cfs.bottleneck_map(grid, start, end, iterations=200, factor=1.5)
+```
+
+Cells that many alternative routes must pass, such as doors, passes and straits, end up with a
+high mean edge weight. The start and end cells are on every route, so they dominate the raw
+values. Clip the colour scale (for example, at the 99th percentile) or mask a buffer around them.
+
+### Georeferenced rasters
+
+```python
+from cfsrouting.geo import GeoGrid, rasterize
+
+gg = GeoGrid.from_raster("cost.tif")                     # cost mode, nodata = blocked
+gg = GeoGrid.from_raster("landcover.tif", walkable=3)    # mask mode
+gg = GeoGrid.from_array(slope, transform, crs, cost_fn=lambda s: 1 + s / 5)
+
+route_xy = gg.shortest_path((x0, y0), (x1, y1))          # world coordinates in and out
+res = gg.alternatives((x0, y0), (x1, y1), factor=2.0)    # paths in cells
+gg.to_geojson([a.path for a in res.alternatives])        # FeatureCollection in the raster CRS
+gg.to_linestring(path)                                   # shapely LineString
+gg.write_raster("usage.tif", res.usage)                  # same georeference
+gg.to_world(cells), gg.to_cell(xy)                       # cell centres <-> world coordinates
+mask = rasterize(building_polygons, (rows, cols), transform)  # vector -> uint8 obstacle mask
+```
+
+`transform` is an `affine.Affine` (as in rasterio) or the six numbers `(a, b, c, d, e, f)` with
+`x = a*col + b*row + c` and `y = d*col + e*row + f`.
+
+## API reference
+
+### `cfsrouting.Grid` (C++)
+
+| Member | Description |
+|---|---|
+| `Grid.from_mask(mask, walkable=0, neighbourhood=8, corner_cutting=False)` | Grid from a label raster. |
+| `Grid.from_cost(cost, neighbourhood=8, corner_cutting=False)` | Grid from a float cost raster. |
+| `shape`, `neighbourhood`, `corner_cutting` | Read-only properties. |
+| `passable(cell)` | Cell inside the raster and not blocked. |
+| `shortest_path(start, end, astar=True)` | Shortest path as `(n, 2)`; `(0, 2)` if unreachable. |
+| `shortest_path_tree(start)` | One-to-all Dijkstra. Returns the distance raster and caches the tree. |
+| `path_to(end)` | Path from the cached tree. Raises `RuntimeError` if there is none. |
+| `path_cost(path)` | Sum of current edge weights; `inf` if the path is not a walk of neighbouring free cells. |
+| `penalise(path, factor, symmetric=False)` | Multiply the weights along the path (also in reverse if `symmetric`). |
+| `reset_weights()` | Remove all penalties. |
+| `mean_weights()` | Mean outgoing edge weight per cell (0 for blocked cells). |
+
+A `Grid` is not thread-safe. Searches release the GIL, so use one `Grid` per thread.
+
+### Python functions
+
+| Function | Module | Description |
+|---|---|---|
+| `penalty_alternatives(grid, mask, start, end, ...)` | `alternatives` | Routes in distinct homotopy classes. Returns `AlternativesResult` with `alternatives` (list of `Alternative`), `iterations` and `usage`. |
+| `bottleneck_map(grid, start, end, iterations, factor, symmetric=True)` | `alternatives` | Usage raster after repeated penalties. |
+| `same_homotopy(mask, path_a, path_b, walkable=0)` | `homotopy` | Approximate homotopy test. |
+| `HomotopyLibrary(mask, walkable=0)` | `homotopy` | `add`, `classify`, `representatives`, `len()`, iteration. |
+| `mask_from_cost(cost)` | `homotopy` | 1 where a cost raster is blocked. |
+| `string_pull(mask, path, walkable=0)` | `simplify` | Greedy string pulling within the class. |
+| `douglas_peucker(path, epsilon, mask=None, walkable=0)` | `simplify` | Douglas-Peucker, homotopy-constrained with a mask. |
+| `random_prune(mask, path, n_steps, walkable=0, rng=None)` | `simplify` | Randomised triangle pruning; returns a cell sequence. |
+| `path_length(path)` | `simplify` | Sum of segment lengths. |
+| `bresenham(p0, p1)` | `simplify` | Cells on a Bresenham line. |
+| `shortcut_ok(mask, path, i, j, walkable=0)` | `simplify` | Whether `path[i] -> path[j]` is a valid shortcut. |
+| `empty(image, points, allowed=0)` | core | True if all cells in the polygon equal `allowed`. |
+| `fill(image, points)` | core | Set cells in the polygon to 1 (in place; `image` must be `uint8`). |
+| `GeoGrid`, `rasterize` | `geo` | See *Georeferenced rasters* above. |
+
+### Legacy handle API
+
+These functions are kept so that older scripts run unchanged. New code should use `Grid`.
+
+| Function | Equivalent |
+|---|---|
+| `graphFromBitmap(image, walkable=0, corner_cutting=False)` → handle | `Grid.from_mask` |
+| `dijkstra(handle, start)` | `Grid.shortest_path_tree` |
+| `getpath(handle, end, penalty=1.0, symmetric=False)` → flat `uint32` array | `Grid.path_to` + `Grid.penalise` |
+| `getweights(handle, weights)` (fills a float64 array) | `Grid.mean_weights` |
+| `freeGraph(handle)` | (garbage collection) |
+
+## Limitations
+
+- The homotopy test is a parity (homology mod 2) test. It is exact for non-crossing paths only.
+- Raster paths are metrically distorted: 8-neighbour paths can be up to about 8% longer than the
+  Euclidean geodesic. Use `string_pull` for length estimates.
+- The penalty method does not guarantee that every homotopy class is found. Its result depends
+  on `factor`, `patience` and `max_iter`.
+- Single-layer 2D grids only. There are no multi-level buildings or 3D grids.
+- Landmark-based search (ALT) is not implemented.
+
+## Development
+
+- Code layout:
+  - `src/cfs/*.hpp`: header-only C++ core (grid graph, search, penalty, scanline).
+  - `src/bindings.cpp`: pybind11 bindings.
+  - `cfsrouting/*.py`: Python layer.
+  - `tests/`: pytest suite.
+- CI (`.github/workflows/`) runs the tests on Linux, macOS and Windows, executes the notebooks,
+  and builds wheels. Tag `v*` to build the full set of wheels.
+- `tests/test_docs.py` checks that every public function appears in this guide.

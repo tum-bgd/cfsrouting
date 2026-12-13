@@ -12,6 +12,8 @@ from .homotopy import HomotopyLibrary
 
 @dataclass
 class Alternative:
+    """One route found by ``penalty_alternatives``, representing its homotopy class."""
+
     path: np.ndarray       # (n, 2) cells (row, col)
     cost: float            # cost under the unpenalised weights
     stretch: float         # cost / cost of the shortest path
@@ -20,8 +22,10 @@ class Alternative:
 
 @dataclass
 class AlternativesResult:
-    alternatives: List[Alternative]
-    iterations: int
+    """Output of ``penalty_alternatives``."""
+
+    alternatives: List[Alternative]  # one per homotopy class, sorted by cost
+    iterations: int                  # penalty rounds actually run
     usage: np.ndarray = field(repr=False)  # mean edge weight after all rounds (bottleneck map)
 
 
@@ -53,6 +57,8 @@ def penalty_alternatives(
     """
     if factor <= 1.0:
         raise ValueError("factor must be > 1")
+    if tuple(np.shape(mask)) != tuple(grid.shape):
+        raise ValueError(f"mask shape {np.shape(mask)} does not match grid shape {grid.shape}")
     grid.reset_weights()
     library = HomotopyLibrary(mask, walkable)
     found_at: List[int] = []

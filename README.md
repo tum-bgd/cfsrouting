@@ -2,9 +2,10 @@ Cellular Free Space Routing
 ====================
 
 
-This python package intends to provide certain functionalitites for constrained free space routing in a simple, clean and efficient implementation. 
+This Python package provides constrained free space routing on raster maps: shortest paths on masks and cost rasters, alternative routes in distinct homotopy classes, homotopy-preserving simplification, bottleneck maps and georeferenced I/O.
 
-- [Some Background (under construction)](docs/docs.md)
+- [User guide and API reference](docs/guide.md)
+- [Background and implementation notes](docs/docs.md)
 - [Alternative Path Examples with Simplification](docs/simplification.md)
 
 # Install

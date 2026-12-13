@@ -197,3 +197,9 @@ def test_geotiff_round_trip_and_rasterize(tmp_path):
     assert gg2.grid.shape == (100, 100)
     line = gg.to_linestring(gg.grid.shortest_path((50, 5), (50, 95)))
     assert not line.intersects(box(40.5, 20.5, 59.5, 79.5))
+
+
+def test_alternatives_rejects_mismatched_mask():
+    g = Grid.from_mask(np.zeros((10, 12), np.uint8))
+    with pytest.raises(ValueError):
+        cfs.penalty_alternatives(g, np.zeros((12, 10), np.uint8), (0, 0), (9, 11))

@@ -62,8 +62,9 @@ class GeoGrid:
             arr = ds.read(band, masked=True)
             transform, crs = ds.transform, ds.crs
         if kwargs.get("walkable") is None:
-            arr = arr.astype(float).filled(np.inf)
+            arr = arr.astype(float).filled(np.inf)  # cost mode: nodata is blocked
         else:
+            # mask mode: fill nodata with any value other than `walkable` so it is blocked
             arr = arr.filled(255 if kwargs["walkable"] != 255 else 254)
         return cls.from_array(np.asarray(arr), transform, crs, **kwargs)
 
@@ -112,6 +113,8 @@ class GeoGrid:
                 "geometry": {"type": "LineString", "coordinates": self.to_world(cells).tolist()},
             })
         fc = {"type": "FeatureCollection", "features": features}
+        # Coordinates are in the raster CRS. RFC 7946 GeoJSON assumes WGS84 and has no "crs"
+        # member; we add the legacy member so GIS tools can pick up the CRS.
         if self.crs is not None:
             fc["crs"] = {"type": "name", "properties": {"name": str(self.crs)}}
         return fc
