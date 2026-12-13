@@ -34,6 +34,19 @@ alternative = grid.shortest_path((5, 5), (95, 145))
 bottlenecks = grid.mean_weights()             # raster, high where penalties pile up
 ```
 
+Alternatives in distinct homotopy classes, simplification and georeferenced I/O:
+
+```python
+res = cfs.penalty_alternatives(grid, mask, (5, 5), (95, 145), factor=2.0, max_stretch=1.5)
+for alt in res.alternatives:                  # sorted by cost, one per homotopy class
+    print(alt.cost, alt.stretch)
+    polyline = cfs.string_pull(mask, alt.path)  # shortest-ish path in the same class
+
+from cfsrouting.geo import GeoGrid            # pip install "cfsrouting[geo]"
+gg = GeoGrid.from_raster("dem_cost.tif")      # float cost raster, nodata = blocked
+route = gg.shortest_path((690100, 5335200), (691800, 5336900))   # world coordinates
+```
+
 The original handle-based functions (`graphFromBitmap`, `dijkstra`, `getpath`, `getweights`)
 still work, so the notebooks run unchanged.
 
