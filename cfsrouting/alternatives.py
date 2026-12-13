@@ -95,11 +95,13 @@ def penalty_alternatives(
 
 
 def bottleneck_map(grid: Grid, start, end, iterations: int = 200, factor: float = 1.5,
-                   symmetric: bool = True) -> np.ndarray:
-    """Mean edge weight per cell after ``iterations`` penalty rounds.
+                   symmetric: bool = True, exclude_radius: float = 0.0) -> np.ndarray:
+    """Raw usage map: mean edge weight per cell after ``iterations`` penalty rounds for one pair.
 
-    High values mark cells that many alternative routes must pass, such as
-    doors, passes or straits. The grid's penalties are reset afterwards.
+    High values mark cells that many penalised routes pass. Start and end cells lie on every
+    route and dominate the raw values; cells within ``exclude_radius`` of them are set to NaN.
+    For a normalised, multi-pair map with a shortest-path null model use
+    ``cfsrouting.homotopy_bottleneck``. The grid's penalties are reset afterwards.
     """
     grid.reset_weights()
     for _ in range(iterations):
@@ -109,4 +111,8 @@ def bottleneck_map(grid: Grid, start, end, iterations: int = 200, factor: float 
         grid.penalise(path, factor, symmetric)
     usage = grid.mean_weights()
     grid.reset_weights()
+    if exclude_radius > 0:
+        rr, cc = np.ogrid[: usage.shape[0], : usage.shape[1]]
+        for r0, c0 in (start, end):
+            usage[(rr - r0) ** 2 + (cc - c0) ** 2 <= exclude_radius ** 2] = np.nan
     return usage

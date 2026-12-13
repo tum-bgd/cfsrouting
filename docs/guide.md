@@ -91,12 +91,30 @@ vertices, not cell sequences.
 ### Bottleneck map
 
 ```python
-usage = cfs.bottleneck_map(grid, start, end, iterations=200, factor=1.5)
+res = cfs.homotopy_bottleneck(grid, mask,
+                              n_pairs=50,   # N sampled start-goal pairs (or pairs=[...])
+                              k=4,          # homotopy-distinct routes per pair
+                              radius=3,     # ignore cells this close to a pair's start/goal
+                              seed=0)
+res.score      # b_k: mean per-pair fraction of the k routes through each cell, in [0, 1]
+res.baseline   # b_1: the same with shortest paths only (sampled betweenness, null model)
+res.ratio      # b_k / b_1: ~1 = unavoidable for alternatives (bottleneck), ~1/k = plain centrality
+res.excess     # b_k - b_1: > 0 where alternatives go but shortest paths do not
+res.pairs, res.routes_per_pair
 ```
 
-Cells that many alternative routes must pass, such as doors, passes and straits, end up with a
-high mean edge weight. The start and end cells are on every route, so they dominate the raw
-values. Clip the colour scale (for example, at the 99th percentile) or mask a buffer around them.
+For each pair p, the penalty method finds up to k homotopy-distinct routes (k_p of them). Cells
+within `radius` of p's start or goal are not counted, and every other cell scores
+(routes of p through it) / k_p. Averaging over the N pairs gives `score`. Running the same
+with only the shortest path (k = 1) gives `baseline`. A door that every route between two rooms
+must use gets `ratio` 1. A cell in open space that the shortest path happens to cross gets about
+1/k, because the alternatives avoid it. Pass `min_baseline` (for example 2 / N) to hide noisy
+ratios in cells that shortest paths rarely use. Bottlenecks several cells wide spread their score
+over those cells.
+
+`cfs.sample_pairs(grid, n, min_distance, rng)` gives the sampling on its own.
+`cfs.bottleneck_map(grid, start, end, ...)` is the older raw usage map for one pair (the mean edge
+weight after repeated penalties). Its `exclude_radius` sets the endpoint cells to NaN.
 
 ### Georeferenced rasters
 
@@ -144,7 +162,9 @@ A `Grid` is not thread-safe. Searches release the GIL, so use one `Grid` per thr
 | Function | Module | Description |
 |---|---|---|
 | `penalty_alternatives(grid, mask, start, end, ...)` | `alternatives` | Routes in distinct homotopy classes. Returns `AlternativesResult` with `alternatives` (list of `Alternative`), `iterations` and `usage`. |
-| `bottleneck_map(grid, start, end, iterations, factor, symmetric=True)` | `alternatives` | Usage raster after repeated penalties. |
+| `homotopy_bottleneck(grid, mask, n_pairs=50, k=4, radius=3, seed=None, pairs=None, ...)` | `bottleneck` | Normalised bottleneck map. Returns `BottleneckResult` (`score`, `baseline`, `ratio`, `excess`, `pairs`, `routes_per_pair`). |
+| `sample_pairs(grid, n_pairs, min_distance=0, rng=None)` | `bottleneck` | Random connected start-goal pairs. |
+| `bottleneck_map(grid, start, end, iterations, factor, symmetric=True, exclude_radius=0)` | `alternatives` | Raw usage raster for one pair after repeated penalties. |
 | `same_homotopy(mask, path_a, path_b, walkable=0)` | `homotopy` | Approximate homotopy test. |
 | `HomotopyLibrary(mask, walkable=0)` | `homotopy` | `add`, `classify`, `representatives`, `len()`, iteration. |
 | `mask_from_cost(cost)` | `homotopy` | 1 where a cost raster is blocked. |
@@ -185,7 +205,7 @@ These functions are kept so that older scripts run unchanged. New code should us
 - Code layout:
   - `src/cfs/*.hpp`: header-only C++ core (grid graph, search, penalty, scanline).
   - `src/bindings.cpp`: pybind11 bindings.
-  - `cfsrouting/*.py`: Python layer.
+  - `cfsrouting/*.py`: Python layer (`homotopy`, `alternatives`, `bottleneck`, `simplify`, `geo`).
   - `tests/`: pytest suite.
 - CI (`.github/workflows/`) runs the tests on Linux, macOS and Windows, executes the notebooks,
   and builds wheels. Tag `v*` to build the full set of wheels.

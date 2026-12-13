@@ -146,7 +146,7 @@ The new paper must therefore **not** claim "penalty + homotopy on bitmaps" as ne
 ### 3.3 Gaps to claim (pick two or three as the paper's contributions)
 
 1. **Topologically distinct alternatives on raster cost surfaces in GIS.** GIS least-cost tools return one path or a continuous corridor. Circuit theory gives current density but no discrete alternatives. There is no raster-native, GIS-integrated method that returns *k homotopically distinct* routes with their costs. This is the main gap, and the bridge from indoor maps to landscapes.
-2. **The penalty usage map as a bottleneck indicator.** After n penalty rounds, the mean out-edge weight concentrates in cells that every homotopy class must pass through: doors, mountain passes, straits, wildlife pinch points. Compare it against betweenness centrality on the grid graph and against Circuitscape current density. A cheap, parameter-light *pinch-point map* is a GIScience contribution in its own right. Caveat found in the implementation: start and end cells lie on every route, so they dominate the raw map (visible in `docs/simplification.md`). The map needs a normalisation, for example dividing by the usage expected from the endpoints alone, or excluding a buffer around them. Designing that normalisation is part of the contribution.
+2. **The penalty usage map as a bottleneck indicator.** After n penalty rounds, the mean out-edge weight concentrates in cells that every homotopy class must pass through: doors, mountain passes, straits, wildlife pinch points. Compare it against betweenness centrality on the grid graph and against Circuitscape current density. A cheap, parameter-light *pinch-point map* is a GIScience contribution in its own right. Caveat found in the implementation: start and end cells lie on every route, so they dominate the raw map (visible in `docs/simplification.md`). The normalisation in Section 6.1 (sampled pairs, endpoint exclusion, per-pair fraction of k homotopy-distinct routes, shortest-path betweenness as null model) addresses this and is part of the contribution.
 3. **An approximate homotopy test by scanline emptiness, with characterised error.** It is simple and fast, and needs no triangulation. The precise statement, established while implementing `tests/test_homotopy_validation.py`: the even-odd fill decides whether the loop formed by the two paths winds around every obstacle an *even* number of times. In other words, it is a **homology-mod-2 test**. It equals the exact winding-number test whenever the loop is simple (non-crossing paths). In a first run on 40 random maps, it agreed with exact winding numbers on all 12,000 path pairs from the penalty method, including 9,920 non-simple loops. Its counterexample is a loop winding twice around an obstacle. Contribution: state this result, prove it, and quantify how rarely penalty-generated paths hit the even-winding case.
 
 4. **Homotopy class discovery rate of the penalty method.** How many iterations does it take to find the k cheapest classes, as a function of the penalty factor? The 2015 paper used fixed route counts. An empirical curve plus a stopping rule (for example, stop after m iterations without a new class or once stretch exceeds τ) is new and practically useful.
@@ -217,13 +217,43 @@ Outdoor and landscape:
 | — | Abstract + Submission type + Keywords | 200 | Problem, method, two case studies, open tool. *Submission type: algorithm, software.* |
 | 1 | Introduction | 600 | One optimal route is not enough (resilience, choice, evacuation). Raster data is the native format for free space and cost surfaces. List the contributions (Section 3.3). |
 | 2 | Related work | 800 | Alternative routes on networks; homotopy in robotics; raster least-cost paths and circuit theory in GIS; indoor navigation models; own prior work (third person). End with a gap table: rows are methods; columns are raster-native, distinct alternatives, cost surface, bottleneck output, GIS-ready. |
-| 3 | Method | 1,300 | 3.1 Grid graph and cost model (neighbourhoods, no corner cutting). 3.2 Penalty iteration and stopping rule. 3.3 Scanline homotopy test, its conditions and counterexample (figure). 3.4 String pulling to shortest homotopic representative. 3.5 Usage map as bottleneck indicator. Pseudocode for the main loop. |
+| 3 | Method | 1,300 | 3.1 Grid graph and cost model (neighbourhoods, no corner cutting). 3.2 Penalty iteration and stopping rule. 3.3 Scanline homotopy test, its conditions and counterexample (figure). 3.4 String pulling to shortest homotopic representative. 3.5 Homotopy bottleneck score (see Section 6.1). Pseudocode for the main loop. |
 | 4 | Implementation | 400 | C++ core and Python API, georeferencing, complexity, memory. Short code listing (five lines from GeoTIFF to GeoJSON). |
 | 5 | Evaluation | 1,200 | 5.1 Homotopy test agreement with exact h-signature on synthetic maps (confusion matrix by obstacle count and resolution). 5.2 Class discovery rate versus penalty factor (curves). 5.3 Runtime and memory versus raster size (Moving AI maps; Dijkstra vs. A\*; explicit vs. implicit graph). 5.4 Path quality: stretch of string-pulled paths versus exact shortest homotopic paths. |
 | 6 | Case studies | 700 | Indoor evacuation (distinct exits plus door bottlenecks). Landscape corridor (distinct corridors plus pinch points versus Circuitscape). Maps as the main figures. |
 | 7 | Discussion and limitations | 300 | Resolution dependence; approximate homotopy (crossing paths, 3D); penalty bias near the start (as noted in `docs/docs.md`); multi-level buildings; no guarantee of finding all classes. |
 | 8 | Conclusion | 150 | |
 | — | Data and Software Availability | 150 | **Mandatory.** Zenodo DOI for the code release, a Docker image or wheel, notebooks that regenerate every figure, dataset sources with licences and access dates, and a script that downloads them. |
+
+### 6.1 Method detail: homotopy bottleneck score (implemented in `cfsrouting.bottleneck`)
+
+The raw penalty usage map is dominated by the start and goal cells and mixes route convergence
+with plain shortest-path centrality. The normalised score fixes both:
+
+- **Sampling.** Draw N start-goal pairs p = (s_p, t_p) uniformly from connected free cells, with
+  |s_p - t_p| > 2r + 1 (sampled betweenness).
+- **Per-pair normalisation with endpoint exclusion.** For each pair, compute up to k
+  homotopy-distinct routes R_p (k_p = |R_p|) with the penalty method. Ignore cells within
+  distance r of s_p or t_p. Then
+
+  b_k(c) = (1/N) Σ_p |{ρ ∈ R_p : c ∈ ρ}| / k_p ∈ [0, 1].
+
+- **Null model.** b_1 is the same score with the shortest path only. This is sampled
+  shortest-path betweenness on the grid.
+- **Contrast.** ratio(c) = b_k(c) / b_1(c) is 1 at cells that every alternative must use (doors,
+  passes, straits) and about 1/k at cells in open space that only shortest paths happen to cross.
+  The excess b_k − b_1 marks corridors that only alternatives use.
+
+Parameters N, k, r and the seed are exposed. Expected results: on a two-room map with a
+one-cell door, the door gets ratio exactly 1 (`tests/test_bottleneck.py`). Open-space cells on
+shortest paths get ratio < 1. For the evaluation, report the score's sensitivity to N, k and r,
+and its rank correlation with Circuitscape pinch points on the landscape case. Multi-cell
+bottlenecks spread their score over their width. On the open three-obstacle hall
+(`docs/simplification.md`), which has no true bottleneck, both scores concentrate on obstacle
+edges, because raster shortest paths hug walls. A clearance-aware cost (for example the height
+from the contraction pyramid in the authors' topology-extraction work) should be evaluated
+as a remedy. Aggregating over connected components of
+high-ratio cells (or smoothing) is a natural extension.
 
 Figures (at most 6 to 7): pipeline overview; counterexample for the homotopy test; class discovery curves; runtime plot; indoor case map; landscape case map with bottleneck overlay.
 
