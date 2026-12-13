@@ -162,8 +162,9 @@ def bresenham(x0, y0, x1, y1):
 
 def length(t):
     # compute euclidean length of trajectory
-    x = np.diff(t, axis=0)
-    return np.sqrt(np.sum(x*x))
+    # sum of segment lengths; cast first, as unsigned path coordinates underflow in np.diff
+    x = np.diff(np.asarray(t, dtype=np.float64), axis=0)
+    return np.sum(np.sqrt(np.sum(x*x, axis=1)))
     
     
     
