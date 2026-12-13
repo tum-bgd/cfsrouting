@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install Boost headers (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libboost-graph-dev
+      - name: Install Boost headers (macOS)
+        if: runner.os == 'macOS'
+        run: brew install boost
+      - name: Build and install
+        run: python -m pip install -v ".[test]"
+      # Plain `pytest` (not `python -m pytest`) so the repo root is not put on
+      # sys.path; the tests then import the installed package, not ./cfsrouting.
+      - name: Run tests
+        run: pytest -v
+      - name: Run smoke script
+        run: python tests/test.py

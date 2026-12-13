@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=64", "pybind11>=2.11"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cfsrouting"
+version = "0.2.0"
+description = "Cellular free space routing: alternative paths, homotopy tests and bottleneck maps on raster maps"
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "Martin Werner", email = "martin.werner@tum.de" }]
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.21"]
+classifiers = [
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: C++",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: GIS",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+notebooks = ["matplotlib", "scikit-image", "jupyter"]
+
+[project.urls]
+Source = "https://github.com/tum-bgd/cfsrouting"
+
+[tool.setuptools]
+packages = ["cfsrouting"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+
+[tool.cibuildwheel]
+build = "cp310-* cp311-* cp312-* cp313-*"
+skip = "*-musllinux_* *_i686 *-win32"
+test-requires = "pytest"
+test-command = "pytest {project}/tests"
+# manylinux_2_28 so current NumPy wheels install in the wheel test step
+manylinux-x86_64-image = "manylinux_2_28"
+manylinux-aarch64-image = "manylinux_2_28"
+
+[tool.cibuildwheel.linux]
+before-all = "dnf install -y boost-devel || yum install -y boost-devel"
+
+[tool.cibuildwheel.macos]
+before-all = "brew install boost"

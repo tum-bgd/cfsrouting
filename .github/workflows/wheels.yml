@@ -1,0 +1,45 @@
+name: Wheels
+
+# Builds binary wheels so users do not need a compiler or Boost.
+# Linux x86_64 is built on every pull request as a check; the full set
+# (Linux, macOS) is built on tags and on manual runs.
+on:
+  pull_request:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+jobs:
+  wheels:
+    name: Wheels (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build one wheel (pull request check)
+        if: github.event_name == 'pull_request'
+        uses: pypa/cibuildwheel@v2.22
+        env:
+          CIBW_BUILD: cp312-manylinux_x86_64
+      - name: Build all wheels
+        if: github.event_name != 'pull_request'
+        uses: pypa/cibuildwheel@v2.22
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.os }}
+          path: wheelhouse/*.whl
+
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx run build --sdist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sdist
+          path: dist/*.tar.gz
