@@ -24,12 +24,19 @@ This package is given as a C++ extension to Python in which we have the followin
 
 # Implementation Details
 ## Graph Representation
-We are using the Boost Graph Library adjacency list representation for our graph using vectors for both vertex list and adjacency list which should be quite optimal given the fact that we don't change the graph itself a lot.
-
-For each pixel of the input map, we check all eight neighbors and if they exist and are walkable, we add an edge to the graph taking a unit length (1) or $\sqrt{2}$ as the length.
+The graph is implicit (`src/cfs/grid_graph.hpp`): the neighbours of a cell are computed on the fly
+from a 4- or 8-neighbourhood, so no edge list is stored. The input is either a mask
+(`Grid.from_mask(mask, walkable=0)`) or a float cost raster (`Grid.from_cost(cost)`, where inf,
+NaN or values <= 0 are blocked). A move from u to v costs `step_length * (cost_u + cost_v) / 2`,
+with step length 1 or $\sqrt{2}$, times a per-edge multiplier that the penalty method changes.
+Multipliers are allocated only when the first penalty is applied. Diagonal moves between two
+blocked cells that touch at a corner are not allowed unless `corner_cutting=True`.
 
 ## Shortest Path
-For the first version, we just compute the shortest path using Dijkstra or A^* in the graph and return it as a sequence of pixel cells (without simplification)
+`Grid.shortest_path(start, end)` runs A* with an octile (8-neighbourhood) or Manhattan
+(4-neighbourhood) heuristic, scaled by the cheapest cell cost and edge multiplier so it stays
+admissible. `Grid.shortest_path_tree(start)` runs a one-to-all Dijkstra, returns the distance raster
+and caches the tree for `Grid.path_to(end)`. Paths are returned as (n, 2) arrays of (row, col).
 
 ## Douglas Peucker
 As we need Douglas Peucker to remove the oscillating behavior in a post-processing step, we export it as well. DP can be run with a map in which case we simplify within the homotopy group or without a map in which unconstrained simplification is performed.

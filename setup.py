@@ -7,7 +7,7 @@ from setuptools import setup
 
 # Boost Graph is header-only. Set BOOST_ROOT (or BOOST_INCLUDEDIR) if the
 # headers are not on the default include path, e.g. on macOS with Homebrew.
-include_dirs = []
+include_dirs = ["src"]
 for var in ("BOOST_INCLUDEDIR", "BOOST_ROOT"):
     if os.environ.get(var):
         root = os.environ[var]
