@@ -7,6 +7,7 @@ Higher-level tools are in the submodules:
 - ``cfsrouting.homotopy``: approximate homotopy test, ``HomotopyLibrary``
 - ``cfsrouting.alternatives``: ``penalty_alternatives``, ``bottleneck_map`` (raw, one pair)
 - ``cfsrouting.bottleneck``: ``homotopy_bottleneck`` (normalised, sampled pairs, null model)
+- ``cfsrouting.persistence``: ``persistent_alternatives`` for continuous cost rasters (DEM)
 - ``cfsrouting.simplify``: ``string_pull``, ``douglas_peucker``, ``path_length``
 - ``cfsrouting.geo``: ``GeoGrid`` for GeoTIFFs and world coordinates (needs the ``geo`` extra)
 """
@@ -14,6 +15,7 @@ from ._core import Grid, dijkstra, empty, fill, freeGraph, getpath, getweights, 
 from .alternatives import Alternative, AlternativesResult, bottleneck_map, penalty_alternatives
 from .bottleneck import BottleneckResult, homotopy_bottleneck, sample_pairs
 from .homotopy import HomotopyLibrary, mask_from_cost, same_homotopy
+from .persistence import PersistentAlternative, PersistentAlternativesResult, persistent_alternatives
 from .simplify import douglas_peucker, path_length, string_pull
 
 try:
@@ -42,6 +44,9 @@ __all__ = [
     "mask_from_cost",
     "path_length",
     "penalty_alternatives",
+    "persistent_alternatives",
+    "PersistentAlternative",
+    "PersistentAlternativesResult",
     "sample_pairs",
     "same_homotopy",
     "string_pull",

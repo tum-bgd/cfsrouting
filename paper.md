@@ -146,6 +146,7 @@ The new paper must therefore **not** claim "penalty + homotopy on bitmaps" as ne
 ### 3.3 Gaps to claim (pick two or three as the paper's contributions)
 
 1. **Topologically distinct alternatives on raster cost surfaces in GIS.** GIS least-cost tools return one path or a continuous corridor. Circuit theory gives current density but no discrete alternatives. There is no raster-native, GIS-integrated method that returns *k homotopically distinct* routes with their costs. This is the main gap, and the bridge from indoor maps to landscapes.
+   **Caveat and resolution.** Homotopy needs obstacles. A continuous cost surface (slope from a DEM, a resistance raster) has no blocked cells, so every route is homotopic to every other and the penalty method plus homotopy filter returns a single route (`tests/test_persistence.py::test_homotopy_alone_finds_one_class_on_a_dem`). The gap is only closed by **persistent alternatives** (Section 6.2): routes that are distinct over a long range of obstacle levels of the cost surface. This definition is the novelty that makes the landscape use cases (Section 4, items 3 and 5) work, and it reduces to plain homotopy on binary masks.
 2. **The penalty usage map as a bottleneck indicator.** After n penalty rounds, the mean out-edge weight concentrates in cells that every homotopy class must pass through: doors, mountain passes, straits, wildlife pinch points. Compare it against betweenness centrality on the grid graph and against Circuitscape current density. A cheap, parameter-light *pinch-point map* is a GIScience contribution in its own right. Caveat found in the implementation: start and end cells lie on every route, so they dominate the raw map (visible in `docs/simplification.md`). The normalisation in Section 6.1 (sampled pairs, endpoint exclusion, per-pair fraction of k homotopy-distinct routes, shortest-path betweenness as null model) addresses this and is part of the contribution.
 3. **An approximate homotopy test by scanline emptiness, with characterised error.** It is simple and fast, and needs no triangulation. The precise statement, established while implementing `tests/test_homotopy_validation.py`: the even-odd fill decides whether the loop formed by the two paths winds around every obstacle an *even* number of times. In other words, it is a **homology-mod-2 test**. It equals the exact winding-number test whenever the loop is simple (non-crossing paths). In a first run on 40 random maps, it agreed with exact winding numbers on all 12,000 path pairs from the penalty method, including 9,920 non-simple loops. Its counterexample is a loop winding twice around an obstacle. Contribution: state this result, prove it, and quantify how rarely penalty-generated paths hit the even-winding case.
 
@@ -217,9 +218,9 @@ Outdoor and landscape:
 | — | Abstract + Submission type + Keywords | 200 | Problem, method, two case studies, open tool. *Submission type: algorithm, software.* |
 | 1 | Introduction | 600 | One optimal route is not enough (resilience, choice, evacuation). Raster data is the native format for free space and cost surfaces. List the contributions (Section 3.3). |
 | 2 | Related work | 800 | Alternative routes on networks; homotopy in robotics; raster least-cost paths and circuit theory in GIS; indoor navigation models; own prior work (third person). End with a gap table: rows are methods; columns are raster-native, distinct alternatives, cost surface, bottleneck output, GIS-ready. |
-| 3 | Method | 1,300 | 3.1 Grid graph and cost model (neighbourhoods, no corner cutting). 3.2 Penalty iteration and stopping rule. 3.3 Scanline homotopy test, its conditions and counterexample (figure). 3.4 String pulling to shortest homotopic representative. 3.5 Homotopy bottleneck score (see Section 6.1). Pseudocode for the main loop. |
+| 3 | Method | 1,500 | 3.1 Grid graph and cost model (neighbourhoods, no corner cutting). 3.2 Penalty iteration and stopping rule. 3.3 Scanline homotopy test, its conditions and counterexample (figure). 3.4 Persistent alternatives on continuous cost surfaces (see Section 6.2), with a persistence-diagram figure. 3.5 String pulling to shortest homotopic representative. 3.6 Homotopy bottleneck score (see Section 6.1). Pseudocode for the main loop. |
 | 4 | Implementation | 400 | C++ core and Python API, georeferencing, complexity, memory. Short code listing (five lines from GeoTIFF to GeoJSON). |
-| 5 | Evaluation | 1,200 | 5.1 Homotopy test agreement with exact h-signature on synthetic maps (confusion matrix by obstacle count and resolution). 5.2 Class discovery rate versus penalty factor (curves). 5.3 Runtime and memory versus raster size (Moving AI maps; Dijkstra vs. A\*; explicit vs. implicit graph). 5.4 Path quality: stretch of string-pulled paths versus exact shortest homotopic paths. |
+| 5 | Evaluation | 1,200 | 5.1 Homotopy test agreement with exact h-signature on synthetic maps (confusion matrix by obstacle count and resolution). 5.2 Class discovery rate versus penalty factor (curves). 5.3 Runtime and memory versus raster size (Moving AI maps; Dijkstra vs. A\*; explicit vs. implicit graph). 5.4 Path quality: stretch of string-pulled paths versus exact shortest homotopic paths. 5.5 Persistent alternatives: stability of the kept set under DEM noise, resolution and cost function. |
 | 6 | Case studies | 700 | Indoor evacuation (distinct exits plus door bottlenecks). Landscape corridor (distinct corridors plus pinch points versus Circuitscape). Maps as the main figures. |
 | 7 | Discussion and limitations | 300 | Resolution dependence; approximate homotopy (crossing paths, 3D); penalty bias near the start (as noted in `docs/docs.md`); multi-level buildings; no guarantee of finding all classes. |
 | 8 | Conclusion | 150 | |
@@ -255,7 +256,34 @@ from the contraction pyramid in the authors' topology-extraction work) should be
 as a remedy. Aggregating over connected components of
 high-ratio cells (or smoothing) is a natural extension.
 
-Figures (at most 6 to 7): pipeline overview; counterexample for the homotopy test; class discovery curves; runtime plot; indoor case map; landscape case map with bottleneck overlay.
+### 6.2 Method detail: persistent alternatives on continuous cost surfaces (implemented in `cfsrouting.persistence`)
+
+**Problem.** Homotopy classes are defined relative to obstacles. On a DEM-derived cost raster nothing is blocked, so all routes are equivalent. Picking an obstacle threshold (for example slope > 30°) works but is arbitrary, and the number of classes changes with it.
+
+**Idea.** Use all thresholds at once. The sublevel filtration of the cost raster c is the nested family of free spaces F_τ = {x : c(x) ≤ τ}, with obstacles O_τ = {x : c(x) > τ}. Lowering τ grows the obstacles, so homotopy in F_τ becomes finer and routes become infeasible. An alternative is meaningful if it is distinct over a **long range** of τ, in the spirit of persistent homology (Edelsbrunner, Letscher & Zomorodian 2002; Edelsbrunner & Harer 2010). Persistent homology of the cost raster itself is well known in GIS for terrain (peaks, passes and their prominence). **Closest prior work, must be cited and distinguished:** Bhattacharya, Ghrist & Kumar (2015), *Persistent homology for path planning in uncertain environments*, IEEE Transactions on Robotics 31(3) (preprint: https://www2.math.upenn.edu/~ghrist/preprints/persistence_planning.pdf). They filter an occupancy-probability map by threshold and track the persistence of homology classes of paths, so the core idea (persistence of path classes over an obstacle filtration) is not ours. What we can claim: (a) a raster-native, closed-form **pair persistence** p = M − max(h) computed with the scanline fill, with no h-signatures or complex-analysis integrals; (b) its use on GIS cost surfaces (DEM, resistance) with costed routes and an elder rule by route cost; (c) a GIS-ready open implementation. Read their paper before writing Section 3.4 and check whether (a) is a special case of their construction [verify].
+
+**Definitions.** For routes r, s from start to goal:
+
+- **Height** h(r) = max_{x ∈ r} c(x). The route lies in F_τ for τ ≥ h(r). (For a hiking cost this is the steepest step the route takes.)
+- **Separation** M(r, s) = max of c over the region enclosed by the loop r · s⁻¹ (including both routes). For τ < M(r, s) an obstacle cell lies between the routes, so they are not homotopic in F_τ. For τ ≥ M(r, s) the enclosed region is free, so they are.
+- Both routes exist and are distinct exactly for τ ∈ [max(h(r), h(s)), M(r, s)). The **pair persistence** is p(r, s) = M(r, s) − max(h(r), h(s)) ≥ 0, with birth M and death max(h). A scale-free variant is the ratio M / max(h).
+- **Elder rule.** Rank candidate routes by cost. A route's persistence is its smallest pair persistence against all cheaper kept routes, and the cheapest route has infinite persistence. Keep routes with persistence above a threshold, or read the threshold off the gap in the persistence diagram (birth against death of every candidate).
+
+**Properties.**
+- On a binary map (blocked = ∞, free = constant) M is ∞ if an obstacle lies between the routes and finite otherwise, so the persistent alternatives are exactly the homotopy classes of Section 3.3. The method generalises the indoor case and does not replace it.
+- Parallel routes on a monotone slope have p = 0 (the enclosed terrain is lower than the upper route). A massif between two valleys gives p ≈ massif height minus the pass height of the higher route. DEM noise gives small p.
+- It inherits the parity limitation of the scanline test (exact for non-crossing routes).
+- It depends only on the order and differences of cost values. The ratio variant is invariant to rescaling the cost.
+
+**First result (synthetic, `tests/test_persistence.py`).** A 120 × 160 DEM with a 300 m hill between two valleys and slope cost 1 + 2·slope². Without noise, 100 penalty candidates give exactly two routes with persistence > 0, one on each side of the hill (p = 223). With Gaussian noise (σ = 1.5 m) the diagram has one far point (p = 407, the other side of the hill) and noise up to p = 49, so any threshold in the gap gives the same two routes. Runtime is about 1 to 3 s in pure Python, dominated by O(m²) separation tests (each restricted to the routes' bounding box).
+
+**Open points for the paper.**
+- Candidate generation still uses the penalty method, so a persistent alternative the penalty method never finds is missed. The `levels` option adds penalty runs on F_τ for chosen τ, which steers routes below a given height. Evaluate how much it adds.
+- Pair persistence against the elder is a simplification of class persistence in the full filtration (where a class can be represented by different routes at different levels). Compare with an explicit level sweep on synthetic maps.
+- The cost function shapes the diagram (slope² amplifies noise). Report results for Tobler time and for a smoothed DEM.
+- Relation to terrain prominence: for a single isolated peak between two valley routes, p should equal the peak's height above the higher route's pass, which gives a sanity check against a standard prominence computation.
+
+Figures (at most 6 to 7): pipeline overview; counterexample for the homotopy test; persistence diagram with the kept routes on a DEM; class discovery curves; runtime plot; indoor case map; landscape case map with bottleneck overlay.
 
 ---
 
@@ -275,6 +303,7 @@ Figures (at most 6 to 7): pipeline overview; counterexample for the homotopy tes
 - Which landscape case: the wildlife corridor (strong baseline, Circuitscape) or hiking/slope (simpler data)?
 - Is the one-directional penalty (defect 4) a deliberate design choice?
 - Should multi-level indoor routing be in scope, or left as future work?
+- Persistent alternatives (Section 6.2): report persistence in cost units, as a ratio, or both? And should the hiking case use real Copernicus GLO-30 tiles (needs a download script) or start from a synthetic DEM?
 
 ---
 

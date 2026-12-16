@@ -16,6 +16,7 @@ This package is a C++ extension to Python with a small Python layer on top:
 - Given two cells, compute the shortest path with A* or a one-to-all Dijkstra tree (`Grid.shortest_path`, `Grid.shortest_path_tree`)
 - Given two paths, decide whether they are homotopic by testing whether the polygon spanned by them is empty (`same_homotopy`)
 - Given two cells, run the penalty algorithm to collect one route per homotopy class (`penalty_alternatives`) and a bottleneck map (`bottleneck_map`)
+- On continuous cost rasters without blocked cells (DEM, slope, resistance), keep the alternatives that persist over a range of obstacle levels (`persistent_alternatives`, see the [user guide](guide.md))
 - Simplify a route within its homotopy class (`string_pull`, `douglas_peucker` with a mask)
 - Work in world coordinates on GeoTIFFs (`cfsrouting.geo.GeoGrid`)
 

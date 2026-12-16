@@ -59,8 +59,46 @@ for alt in res.alternatives:                     # sorted by cost
 res.usage                                        # mean edge weight after all rounds
 ```
 
-For a cost raster, pass `cfs.mask_from_cost(cost)` as the mask. The grid's penalties are reset
-when the function returns.
+For a cost raster with blocked cells (inf, NaN, <= 0), pass `cfs.mask_from_cost(cost)` as the
+mask. The grid's penalties are reset when the function returns. On a continuous cost raster such
+as a DEM-derived slope cost, no cell is blocked, every route is homotopic to every other, and this
+function returns a single route. Use persistent alternatives (next section) instead.
+
+### Persistent alternatives on continuous cost rasters (DEM)
+
+On a continuous surface, an "obstacle" is terrain that is expensive *relative to the routes*.
+`persistent_alternatives` sweeps all obstacle levels at once (the sublevel filtration of the
+cost raster: cells with cost > tau are blocked at level tau):
+
+- **height** h(r): the maximum cell cost along route r. The route exists at levels tau >= h(r).
+- **separation** M(r, s): the maximum cost over the region enclosed by r and s. The routes are
+  in different homotopy classes at level tau exactly when tau < M(r, s).
+- **persistence** p(r, s) = M(r, s) - max(h(r), h(s)): the length of the level interval in which
+  both routes exist and are distinct. A massif between two valleys gives a large p, DEM noise
+  or a small bump gives p close to 0, and parallel routes on the same slope give p = 0.
+
+Candidates come from the penalty method; they are ranked by cost (the cheaper route is the
+elder), and a route is kept if its persistence against every cheaper kept route exceeds
+`min_persistence`. With blocked cells set to inf, M is inf whenever an obstacle lies between
+two routes, so this reduces to ordinary homotopy classes.
+
+```python
+res = cfs.persistent_alternatives(cost, start, end,
+                                  min_persistence=100,  # in cost units; or min_ratio=M/h
+                                  max_stretch=1.5,
+                                  levels=None,          # extra candidate runs with cost > level blocked
+                                  return_diagram=True)
+for alt in res.alternatives:                            # sorted by cost
+    alt.path, alt.cost, alt.stretch, alt.height, alt.persistence, alt.birth, alt.death, alt.elder
+res.separation                                           # M between kept routes
+res.diagram                                              # (cost, death, birth) for every candidate
+```
+
+To choose `min_persistence`, look at `res.diagram`: noise lies near the diagonal
+(birth close to death), and real alternatives stand out with a gap. On a synthetic DEM with a
+300 m hill and Gaussian noise (`tests/test_persistence.py`), the route around the other side of
+the hill has persistence 407 and the strongest noise route 49. `separation(cost, a, b)` and
+`route_height(cost, path)` are available for single pairs.
 
 ### Homotopy test
 
@@ -168,6 +206,9 @@ A `Grid` is not thread-safe. Searches release the GIL, so use one `Grid` per thr
 | `same_homotopy(mask, path_a, path_b, walkable=0)` | `homotopy` | Approximate homotopy test. |
 | `HomotopyLibrary(mask, walkable=0)` | `homotopy` | `add`, `classify`, `representatives`, `len()`, iteration. |
 | `mask_from_cost(cost)` | `homotopy` | 1 where a cost raster is blocked. |
+| `persistent_alternatives(cost, start, end, min_persistence=0, min_ratio=None, max_stretch=None, ...)` | `persistence` | Alternatives on continuous cost rasters, kept by persistence. Returns `PersistentAlternativesResult` (`alternatives` as a list of `PersistentAlternative`, `candidates`, `separation`, `diagram`). |
+| `separation(cost, path_a, path_b)` | `persistence` | Maximum cost in the region enclosed by two routes. |
+| `route_height(cost, path)` | `persistence` | Maximum cell cost along a route. |
 | `string_pull(mask, path, walkable=0)` | `simplify` | Greedy string pulling within the class. |
 | `douglas_peucker(path, epsilon, mask=None, walkable=0)` | `simplify` | Douglas-Peucker, homotopy-constrained with a mask. |
 | `random_prune(mask, path, n_steps, walkable=0, rng=None)` | `simplify` | Randomised triangle pruning; returns a cell sequence. |
@@ -193,6 +234,10 @@ These functions are kept so that older scripts run unchanged. New code should us
 ## Limitations
 
 - The homotopy test is a parity (homology mod 2) test. It is exact for non-crossing paths only.
+  The separation in `persistent_alternatives` uses the same fill and has the same limit.
+- `penalty_alternatives` needs blocked cells. On a continuous cost raster it returns one route;
+  use `persistent_alternatives`. Its persistence is in cost units, so it depends on the cost
+  function (for example slope squared amplifies DEM noise); smooth the DEM or use `min_ratio`.
 - Raster paths are metrically distorted: 8-neighbour paths can be up to about 8% longer than the
   Euclidean geodesic. Use `string_pull` for length estimates.
 - The penalty method does not guarantee that every homotopy class is found. Its result depends
